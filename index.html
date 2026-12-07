@@ -1,0 +1,316 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Unicode 絵文字 コードポイント 識別クイズ</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+  body { background: #0f172a; }
+  .choice-btn { transition: all 0.15s; }
+  .choice-btn:disabled { cursor: not-allowed; }
+  .correct { background: #166534 !important; border-color: #22c55e !important; }
+  .wrong { background: #7f1d1d !important; border-color: #ef4444 !important; }
+  .reveal-correct { background: #14532d !important; border-color: #4ade80 !important; }
+  .emoji-display { font-size: 5rem; line-height: 1; }
+</style>
+</head>
+<body class="min-h-screen text-white p-4">
+<div class="max-w-lg mx-auto">
+  <h1 class="text-2xl font-bold text-center mb-1 text-yellow-300">🔤 Unicode 絵文字 クイズ</h1>
+  <p class="text-center text-slate-400 text-sm mb-4">コードポイント識別チャレンジ</p>
+
+  <!-- Stats bar -->
+  <div class="bg-slate-800 rounded-lg p-3 mb-4 flex justify-between items-center text-sm">
+    <div class="text-slate-300">スコア: <span id="scoreDisplay" class="text-yellow-400 font-bold font-mono">0/0</span></div>
+    <div class="text-slate-300">🔥 連続: <span id="streakDisplay" class="text-orange-400 font-bold font-mono">0</span></div>
+    <div class="text-slate-300">🏆 最高: <span id="highScoreDisplay" class="text-purple-400 font-bold font-mono">0</span></div>
+  </div>
+
+  <!-- Progress bar -->
+  <div class="bg-slate-700 rounded-full h-2 mb-4" role="progressbar" aria-label="クイズ進捗">
+    <div id="progressBar" class="bg-yellow-400 h-2 rounded-full transition-all" style="width:0%"></div>
+  </div>
+
+  <!-- Quiz card -->
+  <div id="quizArea" class="bg-slate-800 rounded-xl p-6">
+    <div id="questionNum" class="text-slate-500 text-xs mb-3 text-center">問題 1/10</div>
+    <div id="modeBadge" class="text-center mb-3">
+      <span class="bg-blue-900 text-blue-300 px-3 py-1 rounded-full text-xs font-semibold">絵文字 → コードポイント</span>
+    </div>
+
+    <!-- Question display -->
+    <div id="questionDisplay" class="text-center mb-6 min-h-24 flex items-center justify-center">
+      <span class="emoji-display" id="emojiDisplay" aria-label="問題の絵文字">❓</span>
+    </div>
+
+    <!-- Choices -->
+    <div id="choicesArea" class="grid grid-cols-2 gap-3 mb-4"></div>
+
+    <!-- Feedback -->
+    <div id="feedbackArea" class="hidden text-center p-3 rounded-lg bg-slate-700">
+      <div id="feedbackResult" class="text-lg font-bold mb-1"></div>
+      <div id="feedbackDetail" class="text-sm text-slate-300"></div>
+    </div>
+
+    <button id="nextBtn" onclick="nextQuestion()" class="hidden mt-4 w-full bg-blue-600 hover:bg-blue-500 text-white font-bold py-2 rounded-lg transition-colors">
+      次の問題 →
+    </button>
+  </div>
+
+  <!-- Results screen -->
+  <div id="resultsArea" class="hidden bg-slate-800 rounded-xl p-6 text-center">
+    <div class="text-5xl mb-4">🎉</div>
+    <h2 class="text-2xl font-bold text-yellow-300 mb-2">ラウンド終了！</h2>
+    <div class="text-4xl font-mono font-bold text-white mb-1"><span id="finalScore">0</span>/10</div>
+    <div class="text-slate-400 text-sm mb-4">正解数</div>
+    <div id="rankDisplay" class="text-lg mb-4"></div>
+    <button onclick="startQuiz()" class="w-full bg-yellow-500 hover:bg-yellow-400 text-black font-bold py-3 rounded-lg transition-colors">
+      🔄 もう一度
+    </button>
+  </div>
+</div>
+
+<script>
+const EMOJI_DATA = [
+  { emoji: '😀', cp: 'U+1F600', name: '満面の笑み', category: 'スマイル' },
+  { emoji: '😂', cp: 'U+1F602', name: '笑いすぎて泣く', category: 'スマイル' },
+  { emoji: '🥺', cp: 'U+1F97A', name: 'お願い顔', category: 'スマイル' },
+  { emoji: '😍', cp: 'U+1F60D', name: 'ハートの目', category: 'スマイル' },
+  { emoji: '🤔', cp: 'U+1F914', name: '考え中', category: 'スマイル' },
+  { emoji: '😎', cp: 'U+1F60E', name: 'クール', category: 'スマイル' },
+  { emoji: '🥰', cp: 'U+1F970', name: '愛されている', category: 'スマイル' },
+  { emoji: '😭', cp: 'U+1F62D', name: 'ひどく泣く', category: 'スマイル' },
+  { emoji: '🤣', cp: 'U+1F923', name: '転げ回る笑い', category: 'スマイル' },
+  { emoji: '😊', cp: 'U+1F60A', name: 'ほほえむ', category: 'スマイル' },
+  { emoji: '❤️', cp: 'U+2764', name: '赤いハート', category: 'シンボル' },
+  { emoji: '🔥', cp: 'U+1F525', name: '炎', category: 'オブジェクト' },
+  { emoji: '✨', cp: 'U+2728', name: 'キラキラ', category: 'シンボル' },
+  { emoji: '🎉', cp: 'U+1F389', name: 'パーティーポッパー', category: 'オブジェクト' },
+  { emoji: '👍', cp: 'U+1F44D', name: 'サムズアップ', category: '手' },
+  { emoji: '👎', cp: 'U+1F44E', name: 'サムズダウン', category: '手' },
+  { emoji: '🙏', cp: 'U+1F64F', name: '手を合わせる', category: '手' },
+  { emoji: '💯', cp: 'U+1F4AF', name: '100点', category: 'シンボル' },
+  { emoji: '🎵', cp: 'U+1F3B5', name: '音符', category: '音楽' },
+  { emoji: '🌈', cp: 'U+1F308', name: '虹', category: '天気' },
+  { emoji: '🌟', cp: 'U+1F31F', name: '輝く星', category: '天気' },
+  { emoji: '⭐', cp: 'U+2B50', name: '星', category: 'シンボル' },
+  { emoji: '🍎', cp: 'U+1F34E', name: 'りんご', category: '食べ物' },
+  { emoji: '🍕', cp: 'U+1F355', name: 'ピザ', category: '食べ物' },
+  { emoji: '🍣', cp: 'U+1F363', name: '寿司', category: '食べ物' },
+  { emoji: '☕', cp: 'U+2615', name: 'コーヒー', category: '飲み物' },
+  { emoji: '🐶', cp: 'U+1F436', name: '犬', category: '動物' },
+  { emoji: '🐱', cp: 'U+1F431', name: '猫', category: '動物' },
+  { emoji: '🦊', cp: 'U+1F98A', name: 'きつね', category: '動物' },
+  { emoji: '🐉', cp: 'U+1F409', name: 'ドラゴン', category: '動物' },
+  { emoji: '🌸', cp: 'U+1F338', name: '桜', category: '植物' },
+  { emoji: '🌻', cp: 'U+1F33B', name: 'ひまわり', category: '植物' },
+  { emoji: '🏠', cp: 'U+1F3E0', name: '家', category: '場所' },
+  { emoji: '🚀', cp: 'U+1F680', name: 'ロケット', category: '乗り物' },
+  { emoji: '✈️', cp: 'U+2708', name: '飛行機', category: '乗り物' },
+  { emoji: '💻', cp: 'U+1F4BB', name: 'ノートPC', category: 'デバイス' },
+  { emoji: '📱', cp: 'U+1F4F1', name: 'スマートフォン', category: 'デバイス' },
+  { emoji: '🎮', cp: 'U+1F3AE', name: 'ゲームパッド', category: 'ゲーム' },
+  { emoji: '📚', cp: 'U+1F4DA', name: '本の山', category: 'オブジェクト' },
+  { emoji: '💰', cp: 'U+1F4B0', name: 'お金袋', category: 'オブジェクト' },
+  { emoji: '🔑', cp: 'U+1F511', name: 'カギ', category: 'オブジェクト' },
+  { emoji: '⚡', cp: 'U+26A1', name: '稲妻', category: 'シンボル' },
+  { emoji: '🌍', cp: 'U+1F30D', name: '地球(欧州/アフリカ)', category: '地理' },
+  { emoji: '🎓', cp: 'U+1F393', name: '卒業帽', category: 'オブジェクト' },
+  { emoji: '🏆', cp: 'U+1F3C6', name: 'トロフィー', category: 'スポーツ' },
+  { emoji: '⚽', cp: 'U+26BD', name: 'サッカーボール', category: 'スポーツ' },
+  { emoji: '🎯', cp: 'U+1F3AF', name: 'ダーツ', category: 'スポーツ' },
+  { emoji: '🎨', cp: 'U+1F3A8', name: 'アーティストパレット', category: 'アート' },
+  { emoji: '🧩', cp: 'U+1F9E9', name: 'パズルピース', category: 'ゲーム' },
+  { emoji: '🔬', cp: 'U+1F52C', name: '顕微鏡', category: 'サイエンス' },
+  { emoji: '🧬', cp: 'U+1F9EC', name: 'DNA', category: 'サイエンス' },
+  { emoji: '☠️', cp: 'U+2620', name: '危険マーク', category: 'シンボル' },
+  { emoji: '🎃', cp: 'U+1F383', name: 'ジャックオーランタン', category: '季節' },
+  { emoji: '⛄', cp: 'U+26C4', name: '雪だるま', category: '季節' },
+  { emoji: '🎄', cp: 'U+1F384', name: 'クリスマスツリー', category: '季節' },
+];
+
+let questions = [];
+let current = 0;
+let score = 0;
+let streak = 0;
+let highScore = parseInt(localStorage.getItem('emojiQuizHS') || '0');
+let answered = false;
+
+function shuffle(arr) {
+  const a = [...arr];
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
+function getDistractors(correct, pool, key, count) {
+  const others = pool.filter(e => e[key] !== correct[key]);
+  return shuffle(others).slice(0, count).map(e => e[key]);
+}
+
+function buildQuestions() {
+  const pool = shuffle(EMOJI_DATA).slice(0, 10);
+  return pool.map(item => {
+    const modeA = Math.random() < 0.5; // A: emoji→cp, B: cp→emoji
+    if (modeA) {
+      const distractors = getDistractors(item, EMOJI_DATA, 'cp', 3);
+      const choices = shuffle([item.cp, ...distractors]);
+      return { mode: 'A', item, choices, correct: item.cp };
+    } else {
+      const distractors = getDistractors(item, EMOJI_DATA, 'emoji', 3);
+      const choices = shuffle([item.emoji, ...distractors]);
+      return { mode: 'B', item, choices, correct: item.emoji };
+    }
+  });
+}
+
+function startQuiz() {
+  questions = buildQuestions();
+  current = 0;
+  score = 0;
+  streak = 0;
+  answered = false;
+  document.getElementById('resultsArea').classList.add('hidden');
+  document.getElementById('quizArea').classList.remove('hidden');
+  updateStats();
+  showQuestion();
+}
+
+function showQuestion() {
+  answered = false;
+  const q = questions[current];
+  const qNum = document.getElementById('questionNum');
+  const modeBadge = document.getElementById('modeBadge');
+  const questionDisplay = document.getElementById('questionDisplay');
+  const choicesArea = document.getElementById('choicesArea');
+  const feedbackArea = document.getElementById('feedbackArea');
+  const nextBtn = document.getElementById('nextBtn');
+
+  qNum.textContent = `問題 ${current + 1}/10`;
+  feedbackArea.classList.add('hidden');
+  nextBtn.classList.add('hidden');
+
+  document.getElementById('progressBar').style.width = `${(current / 10) * 100}%`;
+
+  if (q.mode === 'A') {
+    modeBadge.innerHTML = '<span class="bg-blue-900 text-blue-300 px-3 py-1 rounded-full text-xs font-semibold">絵文字 → コードポイント</span>';
+    questionDisplay.innerHTML = '';
+    const span = document.createElement('span');
+    span.className = 'emoji-display';
+    span.setAttribute('aria-label', q.item.name);
+    span.textContent = q.item.emoji;
+    questionDisplay.appendChild(span);
+    const hint = document.createElement('p');
+    hint.className = 'text-slate-400 text-sm mt-2';
+    hint.textContent = 'この絵文字のコードポイントは？';
+    questionDisplay.appendChild(hint);
+  } else {
+    modeBadge.innerHTML = '<span class="bg-purple-900 text-purple-300 px-3 py-1 rounded-full text-xs font-semibold">コードポイント → 絵文字</span>';
+    questionDisplay.innerHTML = '';
+    const cpSpan = document.createElement('div');
+    cpSpan.className = 'text-3xl font-mono font-bold text-cyan-300';
+    cpSpan.textContent = q.item.cp;
+    questionDisplay.appendChild(cpSpan);
+    const hint = document.createElement('p');
+    hint.className = 'text-slate-400 text-sm mt-2';
+    hint.textContent = 'このコードポイントの絵文字は？';
+    questionDisplay.appendChild(hint);
+  }
+
+  choicesArea.innerHTML = '';
+  q.choices.forEach(choice => {
+    const btn = document.createElement('button');
+    btn.className = 'choice-btn bg-slate-700 hover:bg-slate-600 border border-slate-600 text-white font-semibold py-3 px-2 rounded-lg transition-all';
+    if (q.mode === 'A') {
+      btn.className += ' font-mono text-sm';
+      btn.textContent = choice;
+    } else {
+      btn.className += ' text-3xl';
+      btn.textContent = choice;
+      btn.setAttribute('aria-label', `絵文字の選択肢: ${choice}`);
+    }
+    btn.addEventListener('click', () => handleAnswer(choice, q, btn));
+    choicesArea.appendChild(btn);
+  });
+}
+
+function handleAnswer(choice, q, clickedBtn) {
+  if (answered) return;
+  answered = true;
+  const isCorrect = choice === q.correct;
+
+  // Style buttons
+  const allBtns = document.querySelectorAll('.choice-btn');
+  allBtns.forEach(btn => {
+    btn.disabled = true;
+    const val = (q.mode === 'A') ? btn.textContent : btn.textContent;
+    if (val === q.correct) btn.classList.add('reveal-correct');
+  });
+  if (isCorrect) {
+    clickedBtn.classList.add('correct');
+    score++;
+    streak++;
+  } else {
+    clickedBtn.classList.add('wrong');
+    streak = 0;
+  }
+
+  // Feedback
+  const feedbackArea = document.getElementById('feedbackArea');
+  const feedbackResult = document.getElementById('feedbackResult');
+  const feedbackDetail = document.getElementById('feedbackDetail');
+  feedbackArea.classList.remove('hidden');
+  feedbackResult.textContent = isCorrect ? '✅ 正解！' : '❌ 不正解';
+  feedbackResult.className = isCorrect ? 'text-lg font-bold text-green-400' : 'text-lg font-bold text-red-400';
+  feedbackDetail.textContent = `${q.item.emoji} = ${q.item.cp} ／ 名前: ${q.item.name} ／ カテゴリ: ${q.item.category}`;
+
+  updateStats();
+  document.getElementById('nextBtn').classList.remove('hidden');
+}
+
+function nextQuestion() {
+  current++;
+  if (current >= 10) {
+    showResults();
+  } else {
+    showQuestion();
+  }
+}
+
+function showResults() {
+  if (score > highScore) {
+    highScore = score;
+    localStorage.setItem('emojiQuizHS', highScore);
+  }
+  document.getElementById('quizArea').classList.add('hidden');
+  document.getElementById('resultsArea').classList.remove('hidden');
+  document.getElementById('finalScore').textContent = score;
+  document.getElementById('progressBar').style.width = '100%';
+  const ranks = [
+    { min: 10, text: '🥇 完璧！Unicode マスター！', cls: 'text-yellow-300' },
+    { min: 8,  text: '🥈 素晴らしい！', cls: 'text-slate-300' },
+    { min: 5,  text: '🥉 まずまず！', cls: 'text-orange-300' },
+    { min: 0,  text: '📖 もっと練習しよう！', cls: 'text-red-300' },
+  ];
+  const rank = ranks.find(r => score >= r.min);
+  const rankEl = document.getElementById('rankDisplay');
+  rankEl.textContent = rank.text;
+  rankEl.className = `text-lg font-bold ${rank.cls}`;
+  updateStats();
+}
+
+function updateStats() {
+  document.getElementById('scoreDisplay').textContent = `${score}/${Math.min(current + (answered ? 1 : 0), 10)}`;
+  document.getElementById('streakDisplay').textContent = streak;
+  document.getElementById('highScoreDisplay').textContent = highScore;
+}
+
+// Start
+document.getElementById('highScoreDisplay').textContent = highScore;
+startQuiz();
+</script>
+</body>
+</html>
